@@ -1,0 +1,157 @@
+// SENGZ Event Ticketing Platform - Prisma Schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ORGANIZER
+  ADMIN
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  CANCELLED
+  COMPLETED
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum PaymentProvider {
+  STRIPE
+  ORANGE_MONEY
+  AFRIMONEY
+  FREE
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?
+  role          Role      @default(USER)
+  phone         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts Account[]
+  sessions Session[]
+  events   Event[]
+  tickets  Ticket[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Category {
+  id     String  @id @default(cuid())
+  name   String  @unique
+  slug   String  @unique
+  icon   String?
+  events Event[]
+}
+
+model Event {
+  id          String      @id @default(cuid())
+  title       String
+  description String      @db.Text
+  location    String
+  venue       String?
+  eventDate   DateTime
+  endDate     DateTime?
+  price       Float       @default(0)
+  currency    String      @default("USD")
+  capacity    Int?
+  image       String?
+  status      EventStatus @default(DRAFT)
+  featured    Boolean     @default(false)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  creatorId  String
+  creator    User      @relation(fields: [creatorId], references: [id])
+  categoryId String?
+  category   Category? @relation(fields: [categoryId], references: [id])
+
+  tickets Ticket[]
+}
+
+model Ticket {
+  id           String        @id @default(cuid())
+  ticketNumber String        @unique
+  qrCode       String        @db.Text
+  buyerName    String
+  buyerEmail   String
+  buyerPhone   String?
+  scanned      Boolean       @default(false)
+  scannedAt    DateTime?
+  createdAt    DateTime      @default(now())
+
+  eventId  String
+  event    Event   @relation(fields: [eventId], references: [id])
+  buyerId  String?
+  buyer    User?   @relation(fields: [buyerId], references: [id])
+
+  payment Payment?
+}
+
+model Payment {
+  id        String          @id @default(cuid())
+  amount    Float
+  currency  String          @default("USD")
+  provider  PaymentProvider @default(STRIPE)
+  reference String?         @unique
+  status    PaymentStatus   @default(PENDING)
+  metadata  Json?
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  ticketId String @unique
+  ticket   Ticket @relation(fields: [ticketId], references: [id])
+}
